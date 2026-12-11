@@ -233,6 +233,17 @@ function newGame() {
 
 // --- kosketus: napautus ja varalla raahaus ---
 let drag = null;
+// Koko näytön tila: jos peliä ei ole asennettu koko näytön sovellukseksi,
+// pyydetään koko näyttöä ensimmäisellä kosketuksella (selain sallii sen vain kosketuksesta).
+const installedFull = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
+function goFull() {
+  const de = document.documentElement;
+  if (installedFull() || document.fullscreenElement || !de.requestFullscreen) return;
+  de.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+    try { screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
+  }).catch(() => {});
+}
+document.addEventListener('pointerdown', goFull);
 board.addEventListener('pointerdown', ev => {
   if (busy || drag) return;
   const e = ev.target.closest('.c'), s = ev.target.closest('.slot');
@@ -294,6 +305,9 @@ document.getElementById('winNew').addEventListener('click', newGame);
 const ro = new ResizeObserver(() => { layout(); if (st) render(); });
 ro.observe(board);
 
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
+}
 if (!load()) st = P.deal();
 layout(); render(); save();
 if (P.won(st)) show('win'); else after();
