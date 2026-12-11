@@ -235,15 +235,17 @@ function newGame() {
 let drag = null;
 // Koko näytön tila: jos peliä ei ole asennettu koko näytön sovellukseksi,
 // pyydetään koko näyttöä ensimmäisellä kosketuksella (selain sallii sen vain kosketuksesta).
-const installedFull = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
+const installedFull = () => matchMedia('(display-mode: fullscreen)').matches;
 function goFull() {
   const de = document.documentElement;
-  if (installedFull() || document.fullscreenElement || !de.requestFullscreen) return;
-  de.requestFullscreen({ navigationUI: 'hide' }).then(() => {
+  const rq = de.requestFullscreen || de.webkitRequestFullscreen;
+  if (installedFull() || document.fullscreenElement || document.webkitFullscreenElement || !rq) return;
+  Promise.resolve(rq.call(de, { navigationUI: 'hide' })).then(() => {
     try { screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
   }).catch(() => {});
 }
 document.addEventListener('pointerdown', goFull);
+document.addEventListener('click', goFull);
 board.addEventListener('pointerdown', ev => {
   if (busy || drag) return;
   const e = ev.target.closest('.c'), s = ev.target.closest('.slot');

@@ -1,5 +1,5 @@
 // Pitää pelin toimimassa myös ilman nettiyhteyttä.
-const CACHE = 'pasianssi-v2';
+const CACHE = 'pasianssi-v3';
 const FILES = ['./', 'index.html', 'logic.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
