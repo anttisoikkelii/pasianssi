@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pasianssi</title>
+<meta name="claude:search" content="Klondike-pasianssi puhelimelle isoilla korteilla ja napeilla. Napauta korttia, niin se siirtyy itse sopivaan paikkaan; pakasta käännetään yksi kortti kerrallaan. Vihreä pelipöytä, valkoiset kortit, isot Kumoa- ja Uusi peli -napit. Tunnetaan myös nimellä solitaire tai patience.">
+<meta name="theme-color" content="#14532d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--felt:#17643a;--felt2:#0f4a2a;--ink:#111;--red:#c40d24;--back:#1d4fa0}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--felt);color:#fff;font:18px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif;
+  display:flex;flex-direction:column;height:100dvh;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+#board{position:relative;flex:1;touch-action:none;overflow:hidden}
+.slot{position:absolute;width:var(--cw);height:var(--ch);border:3px solid rgba(255,255,255,.45);border-radius:calc(var(--cw)*.12);
+  display:grid;place-items:center;color:rgba(255,255,255,.55);font-weight:700;font-size:calc(var(--cw)*.5)}
+.slot.stock{border-style:solid}
+.c{position:absolute;width:var(--cw);height:var(--ch);border-radius:calc(var(--cw)*.12);background:#fff;color:var(--ink);
+  border:1.5px solid #555;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .22s ease,top .22s ease;will-change:left,top}
+.c.red{color:var(--red)}
+.c b,.c i,.c em{position:absolute;font-style:normal;font-weight:700;line-height:1;display:none}
+.c b{left:3%;top:3%;font-size:var(--fs);letter-spacing:-.04em}
+.c b.ten{letter-spacing:-.1em;left:0}
+.c i{right:4%;top:4%;font-size:calc(var(--fs)*.86)}
+.c em{left:0;right:0;bottom:6%;text-align:center;font-size:calc(var(--cw)*.62)}
+.c.up b,.c.up i,.c.up em{display:block}
+.c:not(.up){background:var(--back);border:2px solid #fff;
+  background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.16) 0 4px,transparent 4px 9px)}
+.c.drag{transition:none;box-shadow:0 8px 18px rgba(0,0,0,.45)}
+#bar{display:flex;gap:12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--felt2)}
+#bar button,.box button{flex:1;min-height:66px;font-family:inherit;font-size:25px;font-weight:700;line-height:1.1;border-radius:14px;border:0;
+  background:#fff;color:#111;box-shadow:0 2px 0 rgba(0,0,0,.35);cursor:pointer}
+#bar button:disabled{opacity:.4}
+#bar button:active,.box button:active{transform:translateY(2px);box-shadow:none}
+button:focus-visible{outline:4px solid #ffd54a;outline-offset:2px}
+.veil{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:20px;z-index:5000}
+.veil[hidden]{display:none}
+.box{background:#fff;color:#111;border-radius:18px;padding:26px 22px;max-width:420px;width:100%;text-align:center}
+.box h2{margin:0 0 10px;font-size:30px;line-height:1.15}
+.box p{margin:0 0 22px;font-size:21px}
+.box div{display:flex;flex-direction:column;gap:12px}
+.box button{background:#17643a;color:#fff}
+.box button.no{background:#e9ece9;color:#111}
+@media (prefers-reduced-motion:reduce){.c{transition:none}}
+</style>
+</head>
+<body>
+<main id="board" aria-label="Pelipöytä"></main>
+<nav id="bar">
+  <button id="undo" type="button">↶ Kumoa</button>
+  <button id="new" type="button">Uusi peli</button>
+</nav>
+<div class="veil" id="ask" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="askT">
+    <h2 id="askT">Aloitetaanko uusi peli?</h2>
+    <p>Nykyinen peli jää kesken.</p>
+    <div>
+      <button id="askYes" type="button">Kyllä, uusi peli</button>
+      <button id="askNo" class="no" type="button">Ei, jatketaan</button>
+    </div>
+  </div>
+</div>
+<div class="veil" id="win" hidden>
+  <div class="box" role="dialog" aria-modal="true" aria-labelledby="winT">
+    <h2 id="winT">Hienoa!</h2>
+    <p>Pasianssi meni läpi.</p>
+    <div><button id="winNew" type="button">Uusi peli</button></div>
+  </div>
+</div>
+<script src="logic.js"></script>
+<script>
+{
+const P = Peli, KEY = 'pasianssi-mummo-v1';
+const board = document.getElementById('board');
+const undoBtn = document.getElementById('undo');
+let st, undo = [], busy = false, L = null;
+const els = [], slots = {};
+
+// --- tallennus ---
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify({ st, u: undo.slice(-150) })); } catch (e) {}
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY));
+    if (d && d.st && d.st.t && d.st.t.length === 7) { st = d.st; undo = d.u || []; return true; }
+  } catch (e) {}
+  return false;
+}
+
+// --- DOM ---
+function mkSlot(name, text, cls) {
+  const s = document.createElement('div');
+  s.className = 'slot ' + (cls || '');
+  s.textContent = text || '';
+  s.dataset.slot = name;
+  board.appendChild(s);
+  slots[name] = s;
+}
+mkSlot('s', '', 'stock');
+for (let i = 0; i < 4; i++) mkSlot('f' + i, 'A');
+for (let i = 0; i < 7; i++) mkSlot('t' + i, 'K');
+for (let s = 0; s < 4; s++) for (let r = 1; r <= 13; r++) {
+  const e = document.createElement('div');
+  const rk = P.RANKS[r], su = P.SUITS[s];
+  e.className = 'c' + (s % 2 ? ' red' : '');
+  e.dataset.id = s * 13 + r - 1;
+  e.innerHTML = '<b' + (r === 10 ? ' class="ten"' : '') + '>' + rk + '</b><i>' + su + '</i><em>' + su + '</em>';
+  e.setAttribute('aria-label', rk + ' ' + ['pata', 'hertta', 'risti', 'ruutu'][s]);
+  board.appendChild(e);
+  els[s * 13 + r - 1] = e;
+}
+
+// --- asettelu ---
+const loc = []; // kortin id -> {k, i, n}
+function layout() {
+  const W = board.clientWidth, H = board.clientHeight;
+  const gap = Math.max(4, Math.round(W * 0.014));
+  let cw = Math.floor((W - gap * 8) / 7);
+  cw = Math.min(cw, 130, Math.floor(H / 4.6 / 1.42));
+  const ch = Math.round(cw * 1.42);
+  const x0 = Math.round((W - (7 * cw + 6 * gap)) / 2);
+  const y0 = gap + ch + Math.round(gap * 2.5);
+  const fs = Math.min(cw * 0.46, ch * 0.32);
+  board.style.setProperty('--cw', cw + 'px');
+  board.style.setProperty('--ch', ch + 'px');
+  board.style.setProperty('--fs', fs + 'px');
+  L = { W, H, gap, cw, ch, x0, y0, x: i => x0 + i * (cw + gap) };
+}
+
+function place(e, x, y, z) {
+  e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.zIndex = z;
+}
+
+function render() {
+  if (!L) layout();
+  const { gap, ch, y0 } = L, X = L.x;
+  place(slots.s, X(0), gap, 0);
+  slots.s.textContent = (!st.stock.length && st.waste.length) ? '↻' : '';
+  for (let i = 0; i < 4; i++) place(slots['f' + i], X(3 + i), gap, 0);
+  for (let i = 0; i < 7; i++) place(slots['t' + i], X(i), y0, 0);
+
+  const put = (c, x, y, z, where) => {
+    const e = els[P.id(c)];
+    e.classList.toggle('up', c.up);
+    e.classList.remove('drag');
+    e.style.transform = '';
+    place(e, x, y, z);
+    loc[P.id(c)] = where;
+  };
+  st.stock.forEach((c, n) => put(c, X(0), gap, 10 + n, { k: 's', n }));
+  st.waste.forEach((c, n) => put(c, X(1), gap, 100 + n, { k: 'w', n }));
+  st.f.forEach((p, i) => p.forEach((c, n) => put(c, X(3 + i), gap, 200 + n, { k: 'f', i, n })));
+  const avail = L.H - y0 - gap;
+  st.t.forEach((p, i) => {
+    const d = p.filter(c => !c.up).length, u = p.length - d;
+    let dOff = ch * 0.14, uOff = ch * 0.42;
+    const need = () => d * dOff + Math.max(0, u - 1) * uOff + ch;
+    if (need() > avail) {
+      dOff = ch * 0.08;
+      if (u > 1) uOff = Math.max(ch * 0.33, (avail - ch - d * dOff) / (u - 1));
+    }
+    let y = y0;
+    p.forEach((c, n) => {
+      put(c, X(i), Math.round(y), 300 + n, { k: 't', i, n });
+      y += c.up ? uOff : dOff;
+    });
+  });
+  undoBtn.disabled = !undo.length || busy;
+}
+
+// --- toiminnot ---
+function act(fn) {
+  const before = JSON.stringify(st);
+  if (!fn()) return false;
+  undo.push(before);
+  render();
+  save();
+  after();
+  return true;
+}
+
+function after() {
+  if (P.won(st)) { setTimeout(() => show('win'), 450); return; }
+  if (P.canAutoFinish(st)) {
+    busy = true; render();
+    const step = () => {
+      if (P.autoStep(st)) { render(); save(); setTimeout(step, 170); }
+      else { busy = false; render(); save(); if (P.won(st)) setTimeout(() => show('win'), 450); }
+    };
+    setTimeout(step, 300);
+  }
+}
+
+function shake(ids) {
+  ids.forEach(id => els[id].animate(
+    [{ transform: 'translateX(0)' }, { transform: 'translateX(-9px)' }, { transform: 'translateX(9px)' },
+     { transform: 'translateX(-6px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }],
+    { duration: 380 }));
+}
+
+function stackIds(w) {
+  const p = P.pile(st, w);
+  return p.slice(w.n).map(P.id);
+}
+
+function tapCard(id) {
+  const w = loc[id];
+  if (w.k === 's') { act(() => P.draw(st)); return; }
+  const p = P.pile(st, w), c = p[w.n];
+  if (!c.up) return;
+  const tg = P.targets(st, w, w.n);
+  if (tg.length) act(() => P.move(st, w, w.n, tg[0]));
+  else shake(stackIds(w));
+}
+
+function newGame() {
+  st = P.deal(); undo = []; busy = false;
+  hide('win'); hide('ask');
+  render(); save();
+}
+
+// --- kosketus: napautus ja varalla raahaus ---
+let drag = null;
+board.addEventListener('pointerdown', ev => {
+  if (busy || drag) return;
+  const e = ev.target.closest('.c'), s = ev.target.closest('.slot');
+  drag = { x: ev.clientX, y: ev.clientY, id: e ? +e.dataset.id : null, slot: s ? s.dataset.slot : null, moving: false, pid: ev.pointerId };
+  try { board.setPointerCapture(ev.pointerId); } catch (er) {}
+});
+board.addEventListener('pointermove', ev => {
+  if (!drag || ev.pointerId !== drag.pid || drag.id == null) return;
+  const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
+  if (!drag.moving) {
+    if (Math.hypot(dx, dy) < 12) return;
+    const w = loc[drag.id];
+    const c = w && w.k !== 's' ? P.pile(st, w)[w.n] : null;
+    if (!c || !c.up || ((w.k === 'w' || w.k === 'f') && w.n !== P.pile(st, w).length - 1)) { drag.id = null; return; }
+    drag.moving = true;
+    drag.ids = stackIds(w);
+    drag.ids.forEach((id, k) => { els[id].classList.add('drag'); els[id].style.zIndex = 2000 + k; });
+  }
+  drag.ids.forEach(id => { els[id].style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; });
+});
+function endDrag(ev) {
+  if (!drag || ev.pointerId !== drag.pid) return;
+  const d = drag; drag = null;
+  if (d.moving) {
+    const r = board.getBoundingClientRect();
+    const x = ev.clientX - r.left, y = ev.clientY - r.top;
+    const col = Math.max(0, Math.min(6, Math.floor((x - L.x0 + L.gap / 2) / (L.cw + L.gap))));
+    let dest = null;
+    if (y >= L.y0 - L.gap) dest = { k: 't', i: col };
+    else if (col >= 3) dest = { k: 'f', i: col - 3 };
+    const w = loc[d.id];
+    if (!(dest && act(() => P.move(st, w, w.n, dest)))) { render(); shake(d.ids); }
+    return;
+  }
+  if (ev.type === 'pointercancel') return;
+  if (d.id != null) tapCard(d.id);
+  else if (d.slot === 's') act(() => P.draw(st));
+}
+board.addEventListener('pointerup', endDrag);
+board.addEventListener('pointercancel', endDrag);
+board.addEventListener('contextmenu', ev => ev.preventDefault());
+
+// --- napit ja ikkunat ---
+function show(n) { document.getElementById(n).hidden = false; }
+function hide(n) { document.getElementById(n).hidden = true; }
+undoBtn.addEventListener('click', () => {
+  if (busy || !undo.length) return;
+  st = JSON.parse(undo.pop());
+  render(); save();
+});
+document.getElementById('new').addEventListener('click', () => {
+  if (busy) return;
+  if (!st.moves || P.won(st)) newGame(); else show('ask');
+});
+document.getElementById('askYes').addEventListener('click', newGame);
+document.getElementById('askNo').addEventListener('click', () => hide('ask'));
+document.getElementById('winNew').addEventListener('click', newGame);
+
+const ro = new ResizeObserver(() => { layout(); if (st) render(); });
+ro.observe(board);
+
+if (!load()) st = P.deal();
+layout(); render(); save();
+if (P.won(st)) show('win'); else after();
+}
+</script>
+</body>
+</html>
